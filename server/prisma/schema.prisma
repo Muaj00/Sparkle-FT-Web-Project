@@ -1,0 +1,270 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MODERATOR
+  PLAYER
+}
+
+enum UserStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum MatchType {
+  VS
+  PRACTICE
+  FRIENDLY
+}
+
+enum MatchStatus {
+  PENDING_APPROVAL
+  UPCOMING
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+enum EventType {
+  INTRA
+  INTER
+}
+
+enum PoolStatus {
+  OPEN
+  FINALIZED
+  CANCELLED
+}
+
+enum SessionStatus {
+  SCHEDULED
+  LIVE
+  COMPLETED
+}
+
+enum LotStatus {
+  UPCOMING
+  ACTIVE
+  SOLD
+}
+
+enum LedgerType {
+  CREDIT
+  DEBIT
+}
+
+model User {
+  id                String               @id @default(cuid())
+  name              String
+  email             String               @unique
+  phone             String
+  passwordHash      String
+  role              Role                 @default(PLAYER)
+  status            UserStatus           @default(PENDING)
+  gender            String?
+  bloodGroup        String?
+  occupation        String?
+  createdAt         DateTime             @default(now())
+  profile           PlayerProfile?
+  stats             PlayerStats?
+  wallet            Wallet?
+  notifications     Notification[]
+  matchesCreated    Match[]              @relation("MatchCreator")
+  matchesApproved   Match[]              @relation("MatchApprover")
+  events            Event[]
+  jerseyPools       JerseyPool[]
+  jerseySubmissions JerseySubmission[]
+  bids              Bid[]
+  wonLots           BiddingLot[]         @relation("Winner")
+  auctionLots       BiddingLot[]         @relation("AuctionPlayer")
+  biddingSessions   BiddingSession[]
+  auctionEntries    AuctionParticipant[]
+  walletLedger      WalletLedger[]
+}
+
+model PlayerProfile {
+  id               String  @id @default(cuid())
+  userId           String  @unique
+  user             User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  photoUrl         String?
+  position         String?
+  strongFoot       String  @default("Right")
+  bio              String?
+  jerseyNumberPref Int?
+  skillTags        Json?
+}
+
+model PlayerStats {
+  id          String  @id @default(cuid())
+  userId      String  @unique
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appearances Int     @default(0)
+  goals       Int     @default(0)
+  assists     Int     @default(0)
+  rating      Int     @default(70)
+  pace        Int     @default(70)
+  shooting    Int     @default(70)
+  passing     Int     @default(70)
+  defending   Int     @default(70)
+  updatedBy   String?
+}
+
+model Match {
+  id              String      @id @default(cuid())
+  type            MatchType
+  opponentName    String?
+  opponentInfo    String?
+  venue           String
+  turf            String?
+  dateTime        DateTime
+  timeSlot        String?
+  status          MatchStatus @default(PENDING_APPROVAL)
+  result          String?
+  rejectionReason String?
+  createdById     String
+  creator         User        @relation("MatchCreator", fields: [createdById], references: [id])
+  approvedById    String?
+  approver        User?       @relation("MatchApprover", fields: [approvedById], references: [id])
+  createdAt       DateTime    @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  message   String
+  isRead    Boolean  @default(false)
+  refId     String?
+  createdAt DateTime @default(now())
+}
+
+model Event {
+  id          String    @id @default(cuid())
+  title       String
+  description String
+  type        EventType
+  startDate   DateTime
+  endDate     DateTime
+  bannerUrl   String?
+  createdById String
+  creator     User      @relation(fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+}
+
+model JerseyPool {
+  id           String             @id @default(cuid())
+  title        String
+  deadline     DateTime
+  price        Decimal            @db.Decimal(14, 2)
+  kitDesign    String?
+  season       String?
+  status       PoolStatus         @default(OPEN)
+  createdById  String
+  creator      User               @relation(fields: [createdById], references: [id])
+  approvedById String?
+  submissions  JerseySubmission[]
+  createdAt    DateTime           @default(now())
+}
+
+model JerseySubmission {
+  id           String     @id @default(cuid())
+  poolId       String
+  userId       String
+  size         String
+  jerseyNumber Int
+  jerseyName   String
+  pool         JerseyPool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([poolId, userId])
+}
+
+model Wallet {
+  id      String  @id @default(cuid())
+  userId  String  @unique
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balance Decimal @default(2000000) @db.Decimal(16, 2)
+}
+
+model WalletLedger {
+  id        String     @id @default(cuid())
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount    Decimal    @db.Decimal(16, 2)
+  type      LedgerType
+  reason    String
+  refId     String?
+  createdAt DateTime   @default(now())
+}
+
+model BiddingSession {
+  id           String               @id @default(cuid())
+  title        String
+  status       SessionStatus        @default(SCHEDULED)
+  createdById  String
+  creator      User                 @relation(fields: [createdById], references: [id])
+  lots         BiddingLot[]
+  teams        AuctionTeam[]
+  participants AuctionParticipant[]
+  createdAt    DateTime             @default(now())
+}
+
+model BiddingLot {
+  id            String         @id @default(cuid())
+  sessionId     String
+  playerId      String
+  player        User           @relation("AuctionPlayer", fields: [playerId], references: [id])
+  status        LotStatus      @default(UPCOMING)
+  startingPrice Decimal        @db.Decimal(16, 2)
+  finalPrice    Decimal?       @db.Decimal(16, 2)
+  wonByUserId   String?
+  winner        User?          @relation("Winner", fields: [wonByUserId], references: [id])
+  wonByTeamId   String?
+  wonByTeam     AuctionTeam?   @relation(fields: [wonByTeamId], references: [id])
+  session       BiddingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  bids          Bid[]
+}
+
+model AuctionTeam {
+  id           String               @id @default(cuid())
+  sessionId    String
+  name         String
+  color        String               @default("#22C55E")
+  session      BiddingSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  participants AuctionParticipant[]
+  wonLots      BiddingLot[]
+
+  @@unique([sessionId, name])
+}
+
+model AuctionParticipant {
+  id        String         @id @default(cuid())
+  sessionId String
+  userId    String
+  teamId    String
+  canBid    Boolean        @default(true)
+  session   BiddingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team      AuctionTeam    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, userId])
+}
+
+model Bid {
+  id        String     @id @default(cuid())
+  lotId     String
+  userId    String
+  amount    Decimal    @db.Decimal(16, 2)
+  createdAt DateTime   @default(now())
+  lot       BiddingLot @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id])
+}
